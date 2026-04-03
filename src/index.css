@@ -1,0 +1,573 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;600&display=swap');
+
+:root {
+  /* Warm hardware palette */
+  --bg: #1a1a1e;
+  --surface: #232328;
+  --surface-raised: #2c2c33;
+  --border: #3a3a44;
+  --text: #e8e6e1;
+  --text-dim: #8a8890;
+  --text-muted: #5a5860;
+
+  /* Accent palette */
+  --accent: #b8f0c8;
+  --accent-dim: #6aad7a;
+  --color-major: #b8f0c8;
+  --color-minor: #a0c4e8;
+  --color-dominant: #f0d888;
+  --color-dim: #e8a0a0;
+  --color-aug: #d0a8f0;
+
+  /* LED */
+  --led-off: #2a3a2e;
+  --led-on: #40f080;
+
+  /* Sizing */
+  --radius: 6px;
+  --radius-lg: 10px;
+  --module-gap: 16px;
+
+  font-family: 'DM Sans', sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  outline: none;
+  background: none;
+  color: inherit;
+}
+
+/* ==================== LAYOUT ==================== */
+
+.harmonia {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 32px;
+}
+
+.harmonia__header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+
+.logo {
+  font-family: 'Space Mono', monospace;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  color: var(--accent);
+}
+
+.tagline {
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 3px;
+}
+
+.harmonia__main {
+  display: grid;
+  grid-template-columns: 220px 1fr 220px;
+  gap: 24px;
+  flex: 1;
+}
+
+.harmonia__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--module-gap);
+}
+
+.harmonia__footer {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.harmonia__status {
+  font-family: 'Space Mono', monospace;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+/* ==================== MODULE LABEL ==================== */
+
+.module-label {
+  display: block;
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+/* ==================== KEY SELECTOR ==================== */
+
+.key-selector {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  border: 1px solid var(--border);
+}
+
+.key-selector__roots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.key-btn {
+  padding: 8px 4px;
+  font-family: 'Space Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  transition: all 0.12s ease;
+}
+
+.key-btn:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+.key-btn--active {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.key-btn--sharp {
+  font-size: 11px;
+}
+
+.key-selector__modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.mode-btn {
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  transition: all 0.12s ease;
+}
+
+.mode-btn:hover {
+  color: var(--text);
+}
+
+.mode-btn--active {
+  background: var(--accent-dim);
+  color: var(--bg);
+}
+
+/* ==================== EXTENSION SELECTOR ==================== */
+
+.extension-selector {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  border: 1px solid var(--border);
+}
+
+.extension-selector__options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ext-btn {
+  padding: 8px 12px;
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  text-align: left;
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  transition: all 0.12s ease;
+}
+
+.ext-btn:hover {
+  color: var(--text);
+  background: var(--border);
+}
+
+.ext-btn--active {
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+/* ==================== CHORD KEYBOARD ==================== */
+
+.chord-keyboard {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  border: 1px solid var(--border);
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.chord-keyboard__keys {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  flex: 1;
+}
+
+.chord-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 8px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  border: 2px solid transparent;
+  border-bottom: 4px solid var(--quality-color, var(--border));
+  transition: all 0.1s ease;
+  user-select: none;
+  touch-action: none;
+  min-height: 140px;
+}
+
+.chord-key:hover {
+  background: var(--border);
+  transform: translateY(-1px);
+}
+
+.chord-key:active,
+.chord-key--active {
+  background: var(--border);
+  border-color: var(--quality-color, var(--accent));
+  transform: translateY(1px);
+  border-bottom-width: 2px;
+  box-shadow: 0 0 20px color-mix(in srgb, var(--quality-color, var(--accent)) 30%, transparent);
+}
+
+.chord-key__numeral {
+  font-family: 'Space Mono', monospace;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--quality-color, var(--text));
+}
+
+.chord-key__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.chord-key__notes {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+}
+
+/* ==================== START OVERLAY ==================== */
+
+.start-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(26, 26, 30, 0.85);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  z-index: 10;
+  backdrop-filter: blur(4px);
+}
+
+.start-overlay span {
+  font-family: 'Space Mono', monospace;
+  font-size: 14px;
+  color: var(--accent);
+  letter-spacing: 1px;
+  padding: 16px 32px;
+  border: 1px solid var(--accent-dim);
+  border-radius: var(--radius-lg);
+  transition: all 0.2s ease;
+}
+
+.start-overlay:hover span {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* ==================== LAYER TOGGLES ==================== */
+
+.layer-toggles {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  border: 1px solid var(--border);
+}
+
+.layer-toggles__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.layer-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  transition: all 0.12s ease;
+}
+
+.layer-btn:hover {
+  background: var(--border);
+}
+
+.layer-btn--active {
+  color: var(--text);
+}
+
+.layer-btn__led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--led-off);
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.layer-btn__led--on {
+  background: var(--led-on);
+  box-shadow: 0 0 8px var(--led-on);
+}
+
+/* ==================== TAP TEMPO ==================== */
+
+.tap-tempo {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.tap-tempo__display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tap-tempo__led {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--led-off);
+  transition: all 0.08s ease;
+}
+
+.tap-tempo__led--on {
+  background: var(--led-on);
+  box-shadow: 0 0 12px var(--led-on);
+}
+
+.tap-tempo__bpm {
+  font-family: 'Space Mono', monospace;
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.tap-tempo__unit {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 2px;
+}
+
+.tap-tempo__controls {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  gap: 6px;
+}
+
+.tap-btn {
+  padding: 14px;
+  font-family: 'Space Mono', monospace;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  border-radius: var(--radius);
+  background: var(--accent-dim);
+  color: var(--bg);
+  transition: all 0.1s ease;
+}
+
+.tap-btn:hover {
+  background: var(--accent);
+}
+
+.tap-btn:active {
+  transform: scale(0.96);
+}
+
+.nudge-btn {
+  padding: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  transition: all 0.1s ease;
+}
+
+.nudge-btn:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+.tap-tempo__hint {
+  display: block;
+  margin-top: 10px;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.5px;
+}
+
+/* ==================== ARP CONTROLS ==================== */
+
+.arp-controls {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  border: 1px solid var(--border);
+}
+
+.arp-toggle {
+  width: 100%;
+  padding: 12px;
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  margin-bottom: 12px;
+  transition: all 0.12s ease;
+}
+
+.arp-toggle:hover {
+  background: var(--border);
+}
+
+.arp-toggle--active {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.arp-controls__row {
+  margin-bottom: 8px;
+}
+
+.arp-controls__label {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.arp-controls__buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.arp-param-btn {
+  flex: 1;
+  padding: 7px 4px;
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  transition: all 0.1s ease;
+}
+
+.arp-param-btn:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+/* ==================== RESPONSIVE ==================== */
+
+@media (max-width: 900px) {
+  .harmonia__main {
+    grid-template-columns: 1fr;
+  }
+
+  .harmonia__panel--left,
+  .harmonia__panel--right {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--module-gap);
+  }
+
+  .chord-keyboard__keys {
+    min-height: auto;
+  }
+
+  .chord-key {
+    min-height: 100px;
+    padding: 12px 6px;
+  }
+}
