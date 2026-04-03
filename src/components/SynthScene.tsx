@@ -461,16 +461,16 @@ function SynthBody(props: Omit<SynthSceneProps, "started" | "onStart"> & { onFir
       </mesh>
 
       {/* ── Angled top panel ── */}
-      <group position={[0, 0.05, 0.05]} rotation={[0.2, 0, 0]}>
-        {/* Blue panel */}
+      <group position={[0, 0.05, 0.0]} rotation={[0.2, 0, 0]}>
+        {/* Blue panel - fits inside the walnut base */}
         <mesh position={[0, 0.045, 0]} onPointerDown={() => props.onFirstClick?.()}>
-          <boxGeometry args={[1.4, 0.05, 0.85]} />
+          <boxGeometry args={[1.38, 0.05, 0.8]} />
           <meshStandardMaterial color={PANEL_BLUE} roughness={0.4} metalness={0.15} />
         </mesh>
 
         {/* Top plate */}
         <mesh position={[0, 0.071, 0]} onPointerDown={() => props.onFirstClick?.()}>
-          <boxGeometry args={[1.38, 0.003, 0.83]} />
+          <boxGeometry args={[1.36, 0.003, 0.78]} />
           <meshStandardMaterial color={PANEL_DARK} roughness={0.35} metalness={0.3} />
         </mesh>
 
@@ -593,17 +593,27 @@ function SynthBody(props: Omit<SynthSceneProps, "started" | "onStart"> & { onFir
         />
       </group>
 
-      {/* ── Legs ── */}
+      {/* ── Back support wedges (props under angled panel) ── */}
+      <mesh position={[-0.5, 0.02, -0.3]}>
+        <boxGeometry args={[0.04, 0.12, 0.04]} />
+        <meshStandardMaterial color={WALNUT_DARK} roughness={0.7} />
+      </mesh>
+      <mesh position={[0.5, 0.02, -0.3]}>
+        <boxGeometry args={[0.04, 0.12, 0.04]} />
+        <meshStandardMaterial color={WALNUT_DARK} roughness={0.7} />
+      </mesh>
+
+      {/* ── Legs (connected to bottom of base) ── */}
       {(
         [
-          [-0.62, -0.25, -0.35, 0.06],
-          [0.62, -0.25, -0.35, -0.06],
-          [-0.62, -0.25, 0.35, 0.06],
-          [0.62, -0.25, 0.35, -0.06],
+          [-0.62, -0.2, -0.38, 0.04],
+          [0.62, -0.2, -0.38, -0.04],
+          [-0.62, -0.2, 0.38, 0.04],
+          [0.62, -0.2, 0.38, -0.04],
         ] as [number, number, number, number][]
       ).map(([x, y, z, rot], i) => (
         <mesh key={i} position={[x, y, z]} rotation={[0, 0, rot]}>
-          <cylinderGeometry args={[0.015, 0.008, 0.3, 8]} />
+          <cylinderGeometry args={[0.018, 0.01, 0.3, 8]} />
           <meshStandardMaterial color={WALNUT_DARK} roughness={0.6} />
         </mesh>
       ))}
