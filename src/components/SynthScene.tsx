@@ -1,12 +1,6 @@
-import { Canvas } from "@react-three/fiber";
-import {
-  OrbitControls,
-  Environment,
-  ContactShadows,
-  Text,
-  RoundedBox,
-} from "@react-three/drei";
-import { useMemo, useRef, useState } from "react";
+import { Canvas, useThree, useFrame } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
+import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import * as THREE from "three";
 import {
   getChromaticInfo,
@@ -21,16 +15,14 @@ import type {
 import type { SynthLayer } from "../engine/audio";
 
 // ─── Colors ───
-const WALNUT = "#5a3825";
-const WALNUT_DARK = "#3d2518";
-const PANEL_BLUE = "#6b8a8e";
-const PANEL_DARK = "#4a6468";
-const KEY_WHITE = "#e8e4dc";
-const KEY_BLACK = "#1a1a1e";
-const LED_ON = "#40f080";
-const LED_OFF = "#1a2e1e";
+const WALNUT = new THREE.Color("#5a3825");
+const WALNUT_DARK = new THREE.Color("#3d2518");
+const PANEL_BLUE = new THREE.Color("#6b8a8e");
+const PANEL_DARK = new THREE.Color("#4a6468");
+const LED_ON_COLOR = new THREE.Color("#40f080");
+const LED_OFF_COLOR = new THREE.Color("#1a2e1e");
 
-const QUALITY_COLORS: Record<string, string> = {
+const QUALITY_HEX: Record<string, string> = {
   major: "#b8f0c8",
   minor: "#a0c4e8",
   diminished: "#e8a0a0",
@@ -38,7 +30,8 @@ const QUALITY_COLORS: Record<string, string> = {
   augmented: "#d0a8f0",
 };
 
-// ─── Types ───
+const LAYER_NAMES: SynthLayer[] = ["chord", "bass", "arp", "synth"];
+
 interface SynthSceneProps {
   scaleRoot: string;
   mode: string;
@@ -56,10 +49,192 @@ interface SynthSceneProps {
   onStart: () => void;
 }
 
-// ─── Individual Key Button ───
-function KeyButton({
+// ─── Canvas texture helper ───
+function createTextTexture(
+  text: string,
+  opts: {
+    width?: number;
+    height?: number;
+    fontSize?: number;
+    color?: string;
+    bg?: string;
+    fontWeight?: string;
+    align?: CanvasTextAlign;
+  } = {}
+): THREE.CanvasTexture {
+  const {
+    width = 128,
+    height = 48,
+    fontSize = 20,
+    color = "#e8e6e1",
+    bg = "transparent",
+    fontWeight = "bold",
+    align = "center",
+  } = opts;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+
+  if (bg !== "transparent") {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    ctx.clearRect(0, 0, width, height);
+  }
+
+  ctx.fillStyle = color;
+  ctx.font = `${fontWeight} ${fontSize}px 'Space Mono', 'Courier New', monospace`;
+  ctx.textAlign = align;
+  ctx.textBaseline = "middle";
+  const x = align === "center" ? width / 2 : align === "right" ? width - 4 : 4;
+  ctx.fillText(text, x, height / 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+// ─── Text plane (texture on a plane mesh) ───
+function TextPlane({
   position,
-  size,
+  rotation,
+  text,
+  width,
+  height,
+  fontSize,
+  color,
+  bg,
+  texW,
+  texH,
+  align,
+}: {
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  text: string;
+  width: number;
+  height: number;
+  fontSize?: number;
+  color?: string;
+  bg?: string;
+  texW?: number;
+  texH?: number;
+  align?: CanvasTextAlign;
+}) {
+  const texture = useMemo(
+    () =>
+      createTextTexture(text, {
+        width: texW ?? 128,
+        height: texH ?? 48,
+        fontSize: fontSize ?? 20,
+        color: color ?? "#e8e6e1",
+        bg: bg ?? "transparent",
+        align,
+      }),
+    [text, fontSize, color, bg, texW, texH, align]
+  );
+
+  return (
+    <mesh position={position} rotation={rotation}>
+      <planeGeometry args={[width, height]} />
+      <meshBasicMaterial map={texture} transparent depthWrite={false} />
+    </mesh>
+  );
+}
+
+// ─── Display screen with dynamic text ───
+function DisplayScreen({
+  position,
+  scaleRoot,
+  mode,
+  activeChord,
+  activeExtension,
+  bpm,
+}: {
+  position: [number, number, number];
+  scaleRoot: string;
+  mode: string;
+  activeChord: ChordVoicing | null;
+  activeExtension: ChordExtension | null;
+  bpm: number;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textureRef = useRef<THREE.CanvasTexture | null>(null);
+
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 128;
+    canvasRef.current = canvas;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    textureRef.current = tex;
+    return tex;
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const tex = textureRef.current;
+    if (!canvas || !tex) return;
+
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#051208";
+    ctx.fillRect(0, 0, 512, 128);
+
+    // Key + mode (top left)
+    ctx.font = "bold 28px 'Courier New', monospace";
+    ctx.fillStyle = "#40f080";
+    ctx.textAlign = "left";
+    ctx.fillText(`${scaleRoot} ${mode}`, 16, 38);
+
+    // BPM (top right)
+    ctx.font = "bold 28px 'Courier New', monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(`${bpm} BPM`, 496, 38);
+
+    // Active chord info (bottom, large)
+    if (activeChord) {
+      ctx.font = "bold 36px 'Courier New', monospace";
+      ctx.fillStyle = "#b8f0c8";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        `${activeChord.romanNumeral}  ${activeChord.name}  ${activeExtension ?? ""}`,
+        256,
+        95
+      );
+    } else {
+      ctx.font = "24px 'Courier New', monospace";
+      ctx.fillStyle = "#0f2a18";
+      ctx.textAlign = "center";
+      ctx.fillText("click a key to play", 256, 95);
+    }
+
+    tex.needsUpdate = true;
+  }, [scaleRoot, mode, activeChord, activeExtension, bpm]);
+
+  return (
+    <group position={position}>
+      {/* Bezel */}
+      <mesh>
+        <boxGeometry args={[0.5, 0.04, 0.12]} />
+        <meshStandardMaterial color="#111" roughness={0.8} />
+      </mesh>
+      {/* Screen */}
+      <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[0.46, 0.09]} />
+        <meshBasicMaterial map={texture} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+// ─── Key button ───
+function KeyBtn({
+  pos,
+  width,
   isBlack,
   isDiatonic,
   isActive,
@@ -67,8 +242,8 @@ function KeyButton({
   onDown,
   onUp,
 }: {
-  position: [number, number, number];
-  size: [number, number, number];
+  pos: [number, number, number];
+  width: number;
   isBlack: boolean;
   isDiatonic: boolean;
   isActive: boolean;
@@ -76,620 +251,489 @@ function KeyButton({
   onDown: () => void;
   onUp: () => void;
 }) {
-  const [hovered, setHovered] = useState(false);
-  const meshRef = useRef<THREE.Mesh>(null);
+  const [hov, setHov] = useState(false);
 
-  const baseColor = isBlack ? KEY_BLACK : KEY_WHITE;
-  const activeColor = quality ? QUALITY_COLORS[quality] ?? "#b8f0c8" : "#b8f0c8";
-
+  const activeColor = QUALITY_HEX[quality ?? "major"] ?? "#b8f0c8";
   const color = isActive
     ? activeColor
-    : hovered && isDiatonic
+    : hov
     ? isBlack
-      ? "#333"
-      : "#d8d4cc"
-    : baseColor;
-
-  const yOffset = isActive ? -0.02 : 0;
-  const opacity = isDiatonic ? 1 : 0.3;
+      ? "#333338"
+      : "#d0ccc4"
+    : isBlack
+    ? "#1a1a1e"
+    : "#e8e4dc";
 
   return (
     <mesh
-      ref={meshRef}
-      position={[position[0], position[1] + yOffset, position[2]]}
+      position={[pos[0], pos[1] + (isActive ? -0.01 : 0), pos[2]]}
       onPointerDown={(e) => {
         e.stopPropagation();
-        if (isDiatonic) onDown();
+        onDown();
       }}
       onPointerUp={(e) => {
         e.stopPropagation();
         onUp();
       }}
       onPointerLeave={() => {
-        setHovered(false);
+        setHov(false);
         onUp();
       }}
-      onPointerEnter={() => setHovered(true)}
+      onPointerEnter={() => setHov(true)}
     >
-      <RoundedBox args={size} radius={0.01} smoothness={4}>
-        <meshStandardMaterial
-          color={color}
-          roughness={isBlack ? 0.6 : 0.3}
-          metalness={isBlack ? 0.1 : 0.05}
-          transparent={!isDiatonic}
-          opacity={opacity}
-        />
-      </RoundedBox>
+      <boxGeometry args={[width, 0.02, 0.055]} />
+      <meshStandardMaterial
+        color={color}
+        roughness={isActive ? 0.3 : isBlack ? 0.7 : 0.3}
+        transparent={!isDiatonic}
+        opacity={isDiatonic ? 1 : 0.6}
+        emissive={isActive ? color : "#000000"}
+        emissiveIntensity={isActive ? 0.8 : 0}
+      />
     </mesh>
   );
 }
 
-// ─── Extension Row Label ───
-function ExtLabel({
+// ─── Tap tempo button with press animation ───
+function TapBtn({
   position,
-  text,
-  isActive,
-}: {
-  position: [number, number, number];
-  text: string;
-  isActive: boolean;
-}) {
-  return (
-    <Text
-      position={position}
-      fontSize={0.035}
-      color={isActive ? LED_ON : "#5a6868"}
-      anchorX="right"
-      anchorY="middle"
-      font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-    >
-      {text}
-    </Text>
-  );
-}
-
-// ─── Note Label on top of key column ───
-function NoteLabel({
-  position,
-  note,
-  romanNumeral,
-  quality,
-  isDiatonic,
-}: {
-  position: [number, number, number];
-  note: string;
-  romanNumeral: string | null;
-  quality: string | null;
-  isDiatonic: boolean;
-}) {
-  return (
-    <group position={position}>
-      <Text
-        position={[0, 0, 0.015]}
-        fontSize={0.04}
-        color={isDiatonic ? "#e8e6e1" : "#5a5860"}
-        anchorX="center"
-        anchorY="middle"
-        font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-        fontWeight={700}
-      >
-        {note}
-      </Text>
-      {romanNumeral && (
-        <Text
-          position={[0, -0.035, 0.015]}
-          fontSize={0.03}
-          color={QUALITY_COLORS[quality ?? "major"]}
-          anchorX="center"
-          anchorY="middle"
-          font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-          fontWeight={700}
-        >
-          {romanNumeral}
-        </Text>
-      )}
-    </group>
-  );
-}
-
-// ─── Toggle Switch ───
-function ToggleSwitch({
-  position,
-  label,
-  isOn,
-  onToggle,
-}: {
-  position: [number, number, number];
-  label: string;
-  isOn: boolean;
-  onToggle: () => void;
-}) {
-  const [hovered, setHovered] = useState(false);
-
-  return (
-    <group position={position}>
-      {/* Switch base */}
-      <mesh>
-        <RoundedBox args={[0.08, 0.04, 0.03]} radius={0.005} smoothness={4}>
-          <meshStandardMaterial color={PANEL_DARK} roughness={0.5} metalness={0.3} />
-        </RoundedBox>
-      </mesh>
-      {/* Toggle handle */}
-      <mesh
-        position={[isOn ? 0.015 : -0.015, 0.02, 0]}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          onToggle();
-        }}
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-      >
-        <cylinderGeometry args={[0.012, 0.012, 0.025, 16]} />
-        <meshStandardMaterial
-          color={hovered ? "#ddd" : "#ccc"}
-          roughness={0.3}
-          metalness={0.4}
-        />
-      </mesh>
-      {/* LED */}
-      <mesh position={[0.06, 0, 0.015]}>
-        <sphereGeometry args={[0.006, 16, 16]} />
-        <meshStandardMaterial
-          color={isOn ? LED_ON : LED_OFF}
-          emissive={isOn ? LED_ON : LED_OFF}
-          emissiveIntensity={isOn ? 2 : 0.1}
-        />
-      </mesh>
-      {/* Label */}
-      <Text
-        position={[-0.06, 0, 0.016]}
-        fontSize={0.022}
-        color="#b8c4c4"
-        anchorX="right"
-        anchorY="middle"
-        font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-        fontWeight={700}
-      >
-        {label}
-      </Text>
-    </group>
-  );
-}
-
-// ─── Tap Tempo Button ───
-function TapButton({
-  position,
-  bpm,
-  pulse,
   onTap,
 }: {
   position: [number, number, number];
-  bpm: number;
-  pulse: boolean;
   onTap: () => void;
 }) {
   const [pressed, setPressed] = useState(false);
 
   return (
-    <group position={position}>
-      {/* Button */}
+    <mesh
+      position={[position[0], position[1] + (pressed ? -0.008 : 0), position[2]]}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        setPressed(true);
+        onTap();
+      }}
+      onPointerUp={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
+    >
+      <cylinderGeometry args={[0.03, 0.03, 0.02, 24]} />
+      <meshStandardMaterial color={pressed ? "#aa2222" : "#cc3333"} roughness={0.3} />
+    </mesh>
+  );
+}
+
+// ─── Layer toggle button ───
+function LayerBtn({
+  position,
+  labelPosition,
+  isOn,
+  labelTexture,
+  onToggle,
+}: {
+  position: [number, number, number];
+  labelPosition: [number, number, number];
+  isOn: boolean;
+  labelTexture: THREE.CanvasTexture;
+  onToggle: () => void;
+}) {
+  const [pressed, setPressed] = useState(false);
+
+  return (
+    <group>
       <mesh
-        position={[0, pressed ? -0.005 : 0, 0]}
+        position={[position[0], position[1] + (pressed ? -0.006 : 0), position[2]]}
         onPointerDown={(e) => {
           e.stopPropagation();
           setPressed(true);
-          onTap();
+          onToggle();
         }}
         onPointerUp={() => setPressed(false)}
         onPointerLeave={() => setPressed(false)}
       >
-        <cylinderGeometry args={[0.04, 0.04, 0.02, 32]} />
-        <meshStandardMaterial color="#cc4444" roughness={0.3} metalness={0.2} />
-      </mesh>
-      {/* Pulse LED */}
-      <mesh position={[0.06, 0.01, 0]}>
-        <sphereGeometry args={[0.008, 16, 16]} />
+        <cylinderGeometry args={[0.02, 0.02, 0.015, 20]} />
         <meshStandardMaterial
-          color={pulse ? LED_ON : LED_OFF}
-          emissive={pulse ? LED_ON : LED_OFF}
-          emissiveIntensity={pulse ? 3 : 0.1}
+          color={isOn ? "#2a6a3a" : "#1a2e1e"}
+          emissive={isOn ? LED_ON_COLOR : LED_OFF_COLOR}
+          emissiveIntensity={isOn ? 1.5 : 0.05}
+          roughness={0.4}
         />
       </mesh>
-      {/* BPM display */}
-      <Text
-        position={[0.1, 0.01, 0]}
-        fontSize={0.035}
-        color={LED_ON}
-        anchorX="left"
-        anchorY="middle"
-        font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-        fontWeight={700}
+      <mesh
+        position={labelPosition}
+        rotation={[-Math.PI / 2, 0, 0]}
       >
-        {`${bpm}`}
-      </Text>
-      <Text
-        position={[0.1, -0.015, 0]}
-        fontSize={0.018}
-        color="#5a6868"
-        anchorX="left"
-        anchorY="middle"
-        font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-      >
-        BPM
-      </Text>
-      {/* Label */}
-      <Text
-        position={[-0.06, 0, 0]}
-        fontSize={0.022}
-        color="#b8c4c4"
-        anchorX="right"
-        anchorY="middle"
-        font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-        fontWeight={700}
-      >
-        TAP
-      </Text>
+        <planeGeometry args={[0.06, 0.02]} />
+        <meshBasicMaterial map={labelTexture} transparent depthWrite={false} />
+      </mesh>
     </group>
   );
 }
 
-// ─── Key Column (one chromatic note, 5 extension rows) ───
-function KeyColumn({
-  noteInfo,
-  columnIndex,
-  activeChord,
-  activeExtension,
-  onChordDown,
-  onChordUp,
-  startX,
-}: {
-  noteInfo: ChromaticNoteInfo;
-  columnIndex: number;
-  activeChord: ChordVoicing | null;
-  activeExtension: ChordExtension | null;
-  onChordDown: (chord: ChordVoicing, ext: ChordExtension) => void;
-  onChordUp: () => void;
-  startX: number;
-}) {
-  const isBlack = noteInfo.isBlackKey;
-  const keyWidth = isBlack ? 0.06 : 0.08;
-  const keyDepth = 0.06;
-  const keyHeight = 0.025;
-  const rowGap = 0.07;
+// ─── Synth body ───
+function SynthBody(props: Omit<SynthSceneProps, "started" | "onStart"> & { onFirstClick?: () => void }) {
+  const chromatic = useMemo(
+    () => getChromaticInfo(props.scaleRoot, props.mode),
+    [props.scaleRoot, props.mode]
+  );
 
-  // Calculate x position - chromatic layout like a piano
-  const x = startX + columnIndex * 0.09;
+  const handleDown = useCallback(
+    (info: ChromaticNoteInfo, ext: ChordExtension) => {
+      const quality = info.quality ?? "major";
+      const degree = info.degree ?? 0;
+      const romanNumeral = info.romanNumeral ?? info.note;
+      const voicing = buildChordVoicing(info.note, quality, ext, degree, romanNumeral);
+      props.onChordDown(voicing, ext);
+    },
+    [props.onChordDown]
+  );
+
+  // Pre-generate note label textures
+  const noteLabelTextures = useMemo(() => {
+    return chromatic.map((info) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext("2d")!;
+      ctx.clearRect(0, 0, 64, 64);
+
+      // Note name
+      ctx.font = "bold 22px 'Courier New', monospace";
+      ctx.fillStyle = info.isDiatonic ? "#e8e6e1" : "#3a3840";
+      ctx.textAlign = "center";
+      ctx.fillText(info.note, 32, 22);
+
+      // Roman numeral
+      if (info.romanNumeral) {
+        ctx.font = "bold 16px 'Courier New', monospace";
+        ctx.fillStyle = QUALITY_HEX[info.quality ?? "major"];
+        ctx.fillText(info.romanNumeral, 32, 48);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.minFilter = THREE.LinearFilter;
+      return tex;
+    });
+  }, [chromatic]);
+
+  // Extension label textures
+  const extLabelTextures = useMemo(() => {
+    return EXTENSIONS.map((ext) => {
+      return createTextTexture(ext, {
+        width: 96,
+        height: 32,
+        fontSize: 16,
+        color: "#c8c8c8",
+        align: "right",
+      });
+    });
+  }, []);
+
+  // Layer label textures
+  const layerLabelTextures = useMemo(() => {
+    return LAYER_NAMES.map((layer) => {
+      return createTextTexture(layer.toUpperCase(), {
+        width: 80,
+        height: 24,
+        fontSize: 14,
+        color: "#c8c8c8",
+      });
+    });
+  }, []);
 
   return (
     <group>
-      {/* Note label */}
-      <NoteLabel
-        position={[x, 0.16, 0.35]}
-        note={noteInfo.note}
-        romanNumeral={noteInfo.romanNumeral}
-        quality={noteInfo.quality}
-        isDiatonic={noteInfo.isDiatonic}
-      />
-
-      {/* Extension buttons */}
-      {EXTENSIONS.map((ext, rowIdx) => {
-        const isActive =
-          activeChord?.root === noteInfo.note && activeExtension === ext;
-
-        const z = 0.32 - rowIdx * rowGap;
-
-        return (
-          <KeyButton
-            key={ext}
-            position={[x, 0.13, z]}
-            size={[keyWidth, keyHeight, keyDepth]}
-            isBlack={isBlack}
-            isDiatonic={noteInfo.isDiatonic}
-            isActive={isActive}
-            quality={noteInfo.quality}
-            onDown={() => {
-              if (
-                noteInfo.isDiatonic &&
-                noteInfo.quality &&
-                noteInfo.degree &&
-                noteInfo.romanNumeral
-              ) {
-                const voicing = buildChordVoicing(
-                  noteInfo.note,
-                  noteInfo.quality,
-                  ext,
-                  noteInfo.degree,
-                  noteInfo.romanNumeral
-                );
-                onChordDown(voicing, ext);
-              }
-            }}
-            onUp={onChordUp}
-          />
-        );
-      })}
-    </group>
-  );
-}
-
-// ─── Display Panel ───
-function DisplayPanel({
-  position,
-  scaleRoot,
-  mode,
-  activeChord,
-  activeExtension,
-}: {
-  position: [number, number, number];
-  scaleRoot: string;
-  mode: string;
-  activeChord: ChordVoicing | null;
-  activeExtension: ChordExtension | null;
-}) {
-  return (
-    <group position={position}>
-      {/* Screen bezel */}
-      <mesh>
-        <RoundedBox args={[0.35, 0.1, 0.01]} radius={0.005} smoothness={4}>
-          <meshStandardMaterial color="#111" roughness={0.8} />
-        </RoundedBox>
-      </mesh>
-      {/* Screen surface */}
-      <mesh position={[0, 0, 0.006]}>
-        <planeGeometry args={[0.32, 0.075]} />
-        <meshStandardMaterial
-          color="#0a1a10"
-          emissive="#0a1a10"
-          emissiveIntensity={0.5}
-        />
-      </mesh>
-      {/* Key display */}
-      <Text
-        position={[-0.12, 0.015, 0.008]}
-        fontSize={0.028}
-        color={LED_ON}
-        anchorX="left"
-        anchorY="middle"
-        font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-        fontWeight={700}
-      >
-        {`${scaleRoot} ${mode}`}
-      </Text>
-      {/* Active chord */}
-      <Text
-        position={[-0.12, -0.015, 0.008]}
-        fontSize={0.022}
-        color={activeChord ? "#b8f0c8" : "#1a3a20"}
-        anchorX="left"
-        anchorY="middle"
-        font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-      >
-        {activeChord
-          ? `${activeChord.romanNumeral}  ${activeChord.name}  ${activeExtension ?? ""}`
-          : "---"}
-      </Text>
-    </group>
-  );
-}
-
-// ─── Main Synth Body ───
-function SynthBody({
-  scaleRoot,
-  mode,
-  activeChord,
-  activeExtension,
-  onChordDown,
-  onChordUp,
-  layerStates,
-  onToggleLayer,
-  bpm,
-  pulse,
-  onTap,
-}: Omit<SynthSceneProps, "started" | "onStart" | "onNudge">) {
-  const chromaticInfo = useMemo(
-    () => getChromaticInfo(scaleRoot, mode),
-    [scaleRoot, mode]
-  );
-
-  const gridStartX = -0.5;
-
-  return (
-    <group>
-      {/* ── Base / Lower tier ── */}
-      <mesh position={[0, 0, 0]}>
-        <RoundedBox args={[1.4, 0.12, 0.9]} radius={0.02} smoothness={4}>
-          <meshStandardMaterial color={WALNUT} roughness={0.7} metalness={0.05} />
-        </RoundedBox>
+      {/* ── Walnut base ── */}
+      <mesh position={[0, 0, 0]} onPointerDown={() => props.onFirstClick?.()}>
+        <boxGeometry args={[1.5, 0.1, 0.95]} />
+        <meshStandardMaterial color={WALNUT} roughness={0.7} />
       </mesh>
 
-      {/* ── Top panel (angled control surface) ── */}
-      <group position={[0, 0.06, -0.05]} rotation={[-0.25, 0, 0]}>
-        {/* Panel body */}
-        <mesh position={[0, 0.05, 0]}>
-          <RoundedBox args={[1.3, 0.06, 0.7]} radius={0.015} smoothness={4}>
-            <meshStandardMaterial
-              color={PANEL_BLUE}
-              roughness={0.4}
-              metalness={0.15}
-            />
-          </RoundedBox>
+      {/* ── Angled top panel ── */}
+      <group position={[0, 0.05, 0.05]} rotation={[0.2, 0, 0]}>
+        {/* Blue panel */}
+        <mesh position={[0, 0.045, 0]} onPointerDown={() => props.onFirstClick?.()}>
+          <boxGeometry args={[1.4, 0.05, 0.85]} />
+          <meshStandardMaterial color={PANEL_BLUE} roughness={0.4} metalness={0.15} />
         </mesh>
 
-        {/* Metal top plate */}
-        <mesh position={[0, 0.081, 0]}>
-          <RoundedBox args={[1.28, 0.005, 0.68]} radius={0.01} smoothness={4}>
-            <meshStandardMaterial
-              color={PANEL_DARK}
-              roughness={0.35}
-              metalness={0.3}
-            />
-          </RoundedBox>
+        {/* Top plate */}
+        <mesh position={[0, 0.071, 0]} onPointerDown={() => props.onFirstClick?.()}>
+          <boxGeometry args={[1.38, 0.003, 0.83]} />
+          <meshStandardMaterial color={PANEL_DARK} roughness={0.35} metalness={0.3} />
         </mesh>
+
+        {/* ── Extension row labels (left side, on surface) ── */}
+        {EXTENSIONS.map((ext, rowIdx) => {
+          const z = -0.3 + rowIdx * 0.065;
+          return (
+            <mesh
+              key={ext}
+              position={[0.62, 0.074, z]}
+              rotation={[-Math.PI / 2, 0, 0]}
+            >
+              <planeGeometry args={[0.08, 0.03]} />
+              <meshBasicMaterial
+                map={extLabelTextures[rowIdx]}
+                transparent
+                depthWrite={false}
+              />
+            </mesh>
+          );
+        })}
+
+        {/* ── Note labels (on surface above keys) ── */}
+        {chromatic.map((info, colIdx) => {
+          const x = -0.5 + colIdx * 0.09;
+          return (
+            <mesh
+              key={info.note}
+              position={[x, 0.074, -0.37]}
+              rotation={[-Math.PI / 2, 0, 0]}
+            >
+              <planeGeometry args={[0.06, 0.06]} />
+              <meshBasicMaterial
+                map={noteLabelTextures[colIdx]}
+                transparent
+                depthWrite={false}
+              />
+            </mesh>
+          );
+        })}
 
         {/* ── Chord grid keys ── */}
-        <group position={[0.05, 0.08, 0]}>
-          {/* Extension labels */}
-          {EXTENSIONS.map((ext, i) => (
-            <ExtLabel
-              key={ext}
-              position={[gridStartX - 0.06, 0.05, 0.32 - i * 0.07]}
-              text={ext}
-              isActive={activeExtension === ext}
-            />
-          ))}
+        {chromatic.map((info, colIdx) => {
+          const isBlack = info.isBlackKey;
+          const keyW = isBlack ? 0.065 : 0.085;
+          const x = -0.5 + colIdx * 0.09;
 
-          {/* Key columns */}
-          {chromaticInfo.map((info, i) => (
-            <KeyColumn
-              key={info.note}
-              noteInfo={info}
-              columnIndex={i}
-              activeChord={activeChord}
-              activeExtension={activeExtension}
-              onChordDown={onChordDown}
-              onChordUp={onChordUp}
-              startX={gridStartX}
-            />
-          ))}
-        </group>
+          return EXTENSIONS.map((ext, rowIdx) => {
+            const z = -0.3 + rowIdx * 0.065;
+            const isActive =
+              props.activeChord?.root === info.note &&
+              props.activeExtension === ext;
 
-        {/* ── Display panel ── */}
-        <DisplayPanel
-          position={[0, 0.085, -0.25]}
-          scaleRoot={scaleRoot}
-          mode={mode}
-          activeChord={activeChord}
-          activeExtension={activeExtension}
+            return (
+              <KeyBtn
+                key={`${info.note}-${ext}`}
+                pos={[x, 0.08, z]}
+                width={keyW}
+                isBlack={isBlack}
+                isDiatonic={info.isDiatonic}
+                isActive={isActive}
+                quality={info.quality}
+                onDown={() => handleDown(info, ext)}
+                onUp={props.onChordUp}
+              />
+            );
+          });
+        })}
+
+        {/* ── Display screen ── */}
+        <DisplayScreen
+          position={[0, 0.075, 0.28]}
+          scaleRoot={props.scaleRoot}
+          mode={props.mode}
+          activeChord={props.activeChord}
+          activeExtension={props.activeExtension}
+          bpm={props.bpm}
         />
 
-        {/* ── Controls row (right side of display) ── */}
-        <group position={[0.35, 0.085, -0.25]}>
-          {/* Layer toggles */}
-          {(["chord", "bass", "arp", "synth"] as SynthLayer[]).map(
-            (layer, i) => (
-              <ToggleSwitch
-                key={layer}
-                position={[0, 0, 0.04 - i * 0.025]}
-                label={layer.toUpperCase()}
-                isOn={layerStates[layer]}
-                onToggle={() => onToggleLayer(layer)}
-              />
-            )
-          )}
-        </group>
+        {/* ── Layer toggle buttons ── */}
+        {LAYER_NAMES.map((layer, i) => (
+          <LayerBtn
+            key={layer}
+            position={[-0.38 - i * 0.07, 0.08, 0.28]}
+            labelPosition={[-0.38 - i * 0.07, 0.074, 0.235]}
+            isOn={props.layerStates[layer]}
+            labelTexture={layerLabelTextures[i]}
+            onToggle={() => props.onToggleLayer(layer)}
+          />
+        ))}
 
-        {/* ── Tap tempo ── */}
-        <TapButton
-          position={[-0.35, 0.085, -0.25]}
-          bpm={bpm}
-          pulse={pulse}
-          onTap={onTap}
+        {/* ── Tap tempo button ── */}
+        <TapBtn
+          position={[0.42, 0.09, 0.28]}
+          onTap={props.onTap}
+        />
+
+        {/* Pulse LED */}
+        <mesh position={[0.35, 0.09, 0.28]}>
+          <sphereGeometry args={[0.008, 12, 12]} />
+          <meshStandardMaterial
+            color={props.pulse ? LED_ON_COLOR : LED_OFF_COLOR}
+            emissive={props.pulse ? LED_ON_COLOR : LED_OFF_COLOR}
+            emissiveIntensity={props.pulse ? 3 : 0.1}
+          />
+        </mesh>
+
+        {/* TAP label */}
+        <TextPlane
+          position={[0.42, 0.074, 0.235]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          text="TAP"
+          width={0.05}
+          height={0.02}
+          fontSize={14}
+          color="#b8c4c4"
+          texW={64}
+          texH={24}
         />
       </group>
 
-      {/* ── Legs (mid-century tapered) ── */}
-      {[
-        [-0.58, -0.28, -0.33],
-        [0.58, -0.28, -0.33],
-        [-0.58, -0.28, 0.33],
-        [0.58, -0.28, 0.33],
-      ].map(([x, y, z], i) => (
-        <mesh key={i} position={[x, y, z]} rotation={[0, 0, i < 2 ? 0.08 : -0.08]}>
-          <cylinderGeometry args={[0.015, 0.01, 0.35, 12]} />
-          <meshStandardMaterial
-            color={WALNUT_DARK}
-            roughness={0.6}
-            metalness={0.05}
-          />
+      {/* ── Legs ── */}
+      {(
+        [
+          [-0.62, -0.25, -0.35, 0.06],
+          [0.62, -0.25, -0.35, -0.06],
+          [-0.62, -0.25, 0.35, 0.06],
+          [0.62, -0.25, 0.35, -0.06],
+        ] as [number, number, number, number][]
+      ).map(([x, y, z, rot], i) => (
+        <mesh key={i} position={[x, y, z]} rotation={[0, 0, rot]}>
+          <cylinderGeometry args={[0.015, 0.008, 0.3, 8]} />
+          <meshStandardMaterial color={WALNUT_DARK} roughness={0.6} />
         </mesh>
       ))}
 
-      {/* ── Brand label ── */}
-      <Text
-        position={[0, 0.061, 0.42]}
+      {/* ── HARMONIA brand ── */}
+      <TextPlane
+        position={[0, 0.051, -0.44]}
         rotation={[-Math.PI / 2, 0, 0]}
-        fontSize={0.04}
+        text="HARMONIA"
+        width={0.2}
+        height={0.03}
+        fontSize={18}
         color="#3a2818"
-        anchorX="center"
-        anchorY="middle"
-        font="https://fonts.gstatic.com/s/spacemono/v13/i7dPIFZifjKcF5UAWdDRYEF8RQ.woff2"
-        fontWeight={700}
-      >
-        HARMONIA
-      </Text>
+        texW={192}
+        texH={32}
+      />
     </group>
   );
 }
 
-// ─── Main Scene ───
+// ─── Camera animator ───
+const FAR_POS = new THREE.Vector3(1.0, 1.2, 2.2);
+const PLAY_POS = new THREE.Vector3(0, 1.3, 0.55);
+const LOOK_TARGET = new THREE.Vector3(0, 0.05, 0);
+
+function CameraAnimator({
+  targetPos,
+  onArrived,
+}: {
+  targetPos: THREE.Vector3;
+  onArrived: () => void;
+}) {
+  const { camera } = useThree();
+  const arrived = useRef(false);
+  const lastTarget = useRef(targetPos);
+
+  // Reset arrived when target changes
+  if (!lastTarget.current.equals(targetPos)) {
+    arrived.current = false;
+    lastTarget.current = targetPos;
+  }
+
+  useFrame(() => {
+    if (arrived.current) return;
+
+    camera.position.lerp(targetPos, 0.07);
+    camera.lookAt(LOOK_TARGET);
+
+    if (camera.position.distanceTo(targetPos) < 0.02) {
+      camera.position.copy(targetPos);
+      arrived.current = true;
+      onArrived();
+    }
+  });
+
+  return null;
+}
+
 export function SynthScene(props: SynthSceneProps) {
+  const [cameraTarget, setCameraTarget] = useState<THREE.Vector3 | null>(null);
+  const [orbitEnabled, setOrbitEnabled] = useState(false);
+
+  const handleSynthClick = () => {
+    if (!cameraTarget) {
+      setCameraTarget(PLAY_POS);
+      setOrbitEnabled(false);
+      props.onStart();
+    }
+  };
+
+  const handleArrived = useCallback(() => {
+    setOrbitEnabled(true);
+  }, []);
+
+  const goToPlay = () => {
+    setCameraTarget(PLAY_POS);
+    setOrbitEnabled(false);
+  };
+
+  const goToFar = () => {
+    setCameraTarget(FAR_POS);
+    setOrbitEnabled(false);
+  };
+
   return (
-    <div style={{ width: "100%", height: "100%" }}>
+    <div style={{ width: "100%", height: "100vh" }}>
       <Canvas
-        camera={{ position: [0, 0.8, 1.2], fov: 40 }}
-        shadows
+        camera={{ position: [1.0, 1.2, 2.2], fov: 35 }}
         gl={{ antialias: true }}
         onPointerMissed={() => props.onChordUp()}
       >
         <color attach="background" args={["#1a1a1e"]} />
+        <ambientLight intensity={0.8} />
+        <directionalLight position={[3, 5, 2]} intensity={1.5} />
+        <directionalLight position={[-2, 3, -1]} intensity={0.5} color="#b8d0f0" />
+        <pointLight position={[0, 2, -1]} intensity={0.6} color="#f0e8d0" />
+        <pointLight position={[-2, 2, 1]} intensity={0.3} color="#e8d8c0" />
+        <pointLight position={[2, 2, 1]} intensity={0.3} color="#e8d8c0" />
 
-        {/* Lighting */}
-        <ambientLight intensity={0.4} />
-        <directionalLight
-          position={[3, 5, 2]}
-          intensity={1}
-          castShadow
-          shadow-mapSize={[1024, 1024]}
-        />
-        <directionalLight position={[-2, 3, -1]} intensity={0.3} color="#b8d0f0" />
-        <pointLight position={[0, 1, 0]} intensity={0.3} color="#f0e8d0" />
+        {cameraTarget && (
+          <CameraAnimator targetPos={cameraTarget} onArrived={handleArrived} />
+        )}
+        <SynthBody {...props} onFirstClick={handleSynthClick} />
 
-        {/* The synth */}
-        <SynthBody {...props} />
+        {/* ── Room ── */}
+        {/* Floor */}
+        <mesh position={[0, -0.4, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[8, 8]} />
+          <meshStandardMaterial color="#3d3530" roughness={0.85} />
+        </mesh>
+        {/* Back wall */}
+        <mesh position={[0, 1.6, 3]} receiveShadow>
+          <planeGeometry args={[8, 4]} />
+          <meshStandardMaterial color="#383338" roughness={0.9} />
+        </mesh>
+        {/* Left wall */}
+        <mesh position={[-4, 1.6, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+          <planeGeometry args={[8, 4]} />
+          <meshStandardMaterial color="#353035" roughness={0.9} />
+        </mesh>
+        {/* Right wall */}
+        <mesh position={[4, 1.6, 0]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+          <planeGeometry args={[8, 4]} />
+          <meshStandardMaterial color="#353035" roughness={0.9} />
+        </mesh>
 
-        {/* Ground shadow */}
-        <ContactShadows
-          position={[0, -0.46, 0]}
-          opacity={0.5}
-          scale={3}
-          blur={2}
-          far={1}
-        />
-
-        {/* Camera controls */}
-        <OrbitControls
-          enablePan={false}
-          minDistance={1}
-          maxDistance={3}
-          minPolarAngle={0.3}
-          maxPolarAngle={1.4}
-          target={[0, 0.05, 0]}
-        />
-
-        <Environment preset="studio" />
+        {orbitEnabled && (
+          <OrbitControls
+            enablePan={false}
+            minDistance={0.8}
+            maxDistance={3}
+            minPolarAngle={0.2}
+            maxPolarAngle={1.5}
+            target={[0, 0.05, 0]}
+          />
+        )}
       </Canvas>
 
-      {/* Start overlay */}
-      {!props.started && (
-        <div className="start-overlay" onClick={props.onStart}>
-          <div className="start-overlay__inner">
-            <div className="start-overlay__title">harmonia</div>
-            <div className="start-overlay__sub">chord generator</div>
-            <button className="start-overlay__btn">CLICK TO START</button>
-          </div>
-        </div>
-      )}
-
-      {/* HUD */}
       <div className="hud">
-        <div className="hud__status">
-          {props.scaleRoot} {props.mode}
-          {props.activeChord &&
-            ` · ${props.activeChord.romanNumeral} ${props.activeChord.name}${
-              props.activeExtension ? ` (${props.activeExtension})` : ""
-            }`}
+        <div className="hud__views">
+          <button className="hud__view-btn" onClick={goToPlay}>PLAY</button>
+          <button className="hud__view-btn" onClick={goToFar}>FAR</button>
         </div>
-        <div className="hud__hint">drag to orbit · spacebar for tap tempo</div>
+        <div className="hud__hint">spacebar for tap tempo</div>
       </div>
     </div>
   );
