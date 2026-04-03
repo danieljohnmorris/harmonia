@@ -225,7 +225,7 @@ function DisplayScreen({
       {/* Screen */}
       <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.46, 0.09]} />
-        <meshBasicMaterial map={texture} toneMapped={false} />
+        <meshBasicMaterial map={texture} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
@@ -238,7 +238,6 @@ function KeyBtn({
   isBlack,
   isDiatonic,
   isActive,
-  quality,
   onDown,
   onUp,
 }: {
@@ -247,48 +246,48 @@ function KeyBtn({
   isBlack: boolean;
   isDiatonic: boolean;
   isActive: boolean;
-  quality: string | null;
   onDown: () => void;
   onUp: () => void;
 }) {
   const [hov, setHov] = useState(false);
+  const [pressed, setPressed] = useState(false);
 
-  const activeColor = QUALITY_HEX[quality ?? "major"] ?? "#b8f0c8";
-  const color = isActive
-    ? activeColor
-    : hov
-    ? isBlack
-      ? "#333338"
-      : "#d0ccc4"
-    : isBlack
-    ? "#1a1a1e"
-    : "#e8e4dc";
+  const LIT = "#b8f0c8";
+  const baseColor = hov
+    ? isBlack ? "#333338" : "#d0ccc4"
+    : isBlack ? "#1a1a1e" : "#e8e4dc";
+
+  const active = isActive || pressed;
 
   return (
     <mesh
-      position={[pos[0], pos[1] + (isActive ? -0.01 : 0), pos[2]]}
+      position={[pos[0], pos[1] + (active ? -0.01 : 0), pos[2]]}
       onPointerDown={(e) => {
         e.stopPropagation();
+        setPressed(true);
         onDown();
       }}
       onPointerUp={(e) => {
         e.stopPropagation();
+        setPressed(false);
         onUp();
       }}
       onPointerLeave={() => {
         setHov(false);
+        setPressed(false);
         onUp();
       }}
       onPointerEnter={() => setHov(true)}
     >
       <boxGeometry args={[width, 0.02, 0.055]} />
       <meshStandardMaterial
-        color={color}
-        roughness={isActive ? 0.3 : isBlack ? 0.7 : 0.3}
-        transparent={!isDiatonic}
-        opacity={isDiatonic ? 1 : 0.6}
-        emissive={isActive ? color : "#000000"}
-        emissiveIntensity={isActive ? 0.8 : 0}
+        color={active ? LIT : baseColor}
+        roughness={0.3}
+        metalness={0}
+        transparent={!isDiatonic && !active}
+        opacity={active ? 1 : isDiatonic ? 1 : 0.6}
+        emissive={active ? LIT : "#000000"}
+        emissiveIntensity={active ? 2 : 0}
       />
     </mesh>
   );
@@ -519,7 +518,7 @@ function SynthBody(props: Omit<SynthSceneProps, "started" | "onStart"> & { onFir
                 isBlack={isBlack}
                 isDiatonic={info.isDiatonic}
                 isActive={isActive}
-                quality={info.quality}
+
                 onDown={() => handleDown(info, ext)}
                 onUp={props.onChordUp}
               />
@@ -656,22 +655,32 @@ export function SynthScene(props: SynthSceneProps) {
     if (!cameraTarget) {
       setCameraTarget(PLAY_POS);
       setOrbitEnabled(false);
+      setCurrentView("play");
       props.onStart();
     }
   };
 
+  const [currentView, setCurrentView] = useState<"far" | "play" | null>(null);
+
+  const currentViewRef = useRef(currentView);
+  currentViewRef.current = currentView;
+
   const handleArrived = useCallback(() => {
-    setOrbitEnabled(true);
+    if (currentViewRef.current === "far") {
+      setOrbitEnabled(true);
+    }
   }, []);
 
   const goToPlay = () => {
     setCameraTarget(PLAY_POS);
     setOrbitEnabled(false);
+    setCurrentView("play");
   };
 
   const goToFar = () => {
     setCameraTarget(FAR_POS);
     setOrbitEnabled(false);
+    setCurrentView("far");
   };
 
   return (
