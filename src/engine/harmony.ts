@@ -183,3 +183,93 @@ export const EXTENSIONS: ChordExtension[] = [
   "11th",
   "13th",
 ];
+
+// Which chromatic notes are black keys on a piano
+export const BLACK_KEYS = new Set(["C#", "D#", "F#", "G#", "A#"]);
+
+/**
+ * For a given scale (root + mode), determine which chromatic notes
+ * are diatonic and what their scale degree / chord quality is.
+ */
+export interface ChromaticNoteInfo {
+  note: string;
+  isBlackKey: boolean;
+  isDiatonic: boolean;
+  degree: number | null; // 1-7 if diatonic
+  quality: ChordVoicing["quality"] | null;
+  romanNumeral: string | null;
+}
+
+export function getChromaticInfo(
+  scaleRoot: string,
+  mode: string
+): ChromaticNoteInfo[] {
+  const scaleName =
+    mode === "minor" ? `${scaleRoot} natural minor` : `${scaleRoot} major`;
+  const scaleNotes = Scale.get(scaleName).notes;
+  const qualities = DEGREE_QUALITIES[mode] ?? DEGREE_QUALITIES.major;
+  const romanNumerals =
+    mode === "minor" ? ROMAN_NUMERALS_MINOR : ROMAN_NUMERALS_MAJOR;
+
+  // Normalize scale notes to match ALL_ROOTS (enharmonic)
+  const noteToMidi: Record<string, number> = {};
+  for (const n of ALL_ROOTS) {
+    const m = Note.midi(`${n}4`);
+    if (m !== null) noteToMidi[n] = m % 12;
+  }
+
+  const scaleNoteMidis = scaleNotes.map((n) => {
+    const m = Note.midi(`${n}4`);
+    return m !== null ? m % 12 : -1;
+  });
+
+  return ALL_ROOTS.map((note) => {
+    const noteMidi = noteToMidi[note];
+    const degreeIndex = scaleNoteMidis.indexOf(noteMidi);
+    const isDiatonic = degreeIndex !== -1;
+
+    return {
+      note,
+      isBlackKey: BLACK_KEYS.has(note),
+      isDiatonic,
+      degree: isDiatonic ? degreeIndex + 1 : null,
+      quality: isDiatonic ? qualities[degreeIndex] : null,
+      romanNumeral: isDiatonic ? romanNumerals[degreeIndex] : null,
+    };
+  });
+}
+
+/**
+ * Build a single chord voicing for any root, quality, and extension.
+ */
+export function buildChordVoicing(
+  root: string,
+  quality: ChordVoicing["quality"],
+  extension: ChordExtension,
+  degree: number,
+  romanNumeral: string,
+  octave: number = 3
+): ChordVoicing {
+  const chordType = getChordType(quality, extension);
+  const chord = Chord.get(`${root} ${chordType}`);
+
+  const notes = chord.notes.map((n, idx) => {
+    const noteOctave = octave + Math.floor(idx / 4);
+    return `${n}${noteOctave}`;
+  });
+
+  const midiNotes = notes
+    .map((n) => Note.midi(n))
+    .filter((m): m is number => m !== null);
+
+  return {
+    degree,
+    romanNumeral,
+    root,
+    name: `${root}${chordType === "major" ? "" : chordType}`,
+    fullName: chord.name || `${root} ${chordType}`,
+    notes,
+    midiNotes,
+    quality,
+  };
+}
