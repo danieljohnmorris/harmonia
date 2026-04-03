@@ -3,6 +3,8 @@ import { getAudioEngine } from "../engine/audio";
 import type { SynthLayer } from "../engine/audio";
 import { getArpEngine } from "../engine/arp";
 import type { ArpPattern, ArpRate } from "../engine/arp";
+
+const ARP_CYCLE: (ArpPattern | "off")[] = ["off", "up", "down", "updown", "random"];
 import type { ChordVoicing } from "../engine/harmony";
 import { Tone } from "../engine/audio";
 
@@ -50,13 +52,45 @@ export function useAudioEngine() {
     engine.current.releaseAll();
   }, []);
 
-  const toggleLayer = useCallback((layer: SynthLayer) => {
+  const [arpCycleIndex, setArpCycleIndex] = useState(0);
+
+  const toggleLayer = useCallback(async (layer: SynthLayer) => {
+    await ensureStarted();
+
+    if (layer === "arp") {
+      // Cycle through arp modes: off → up → down → updown → random → off
+      setArpCycleIndex((prev) => {
+        const nextIdx = (prev + 1) % ARP_CYCLE.length;
+        const mode = ARP_CYCLE[nextIdx];
+
+        if (mode === "off") {
+          engine.current.setLayerMuted("arp", true);
+          if (arp.current.isRunning) {
+            arp.current.stop();
+            setArpRunning(false);
+          }
+          setLayerStates((s) => ({ ...s, arp: false }));
+        } else {
+          engine.current.setLayerMuted("arp", false);
+          arp.current.setPattern(mode);
+          if (!arp.current.isRunning) {
+            arp.current.start();
+            setArpRunning(true);
+          }
+          setLayerStates((s) => ({ ...s, arp: true }));
+        }
+
+        return nextIdx;
+      });
+      return;
+    }
+
     setLayerStates((prev) => {
       const next = { ...prev, [layer]: !prev[layer] };
       engine.current.setLayerMuted(layer, !next[layer]);
       return next;
     });
-  }, []);
+  }, [ensureStarted]);
 
   const setBpm = useCallback((bpm: number) => {
     Tone.getTransport().bpm.value = bpm;
@@ -81,6 +115,8 @@ export function useAudioEngine() {
     arp.current.setRate(rate);
   }, []);
 
+  const arpMode = ARP_CYCLE[arpCycleIndex];
+
   return {
     started,
     ensureStarted,
@@ -88,6 +124,7 @@ export function useAudioEngine() {
     releaseChord,
     toggleLayer,
     layerStates,
+    arpMode,
     toggleArp,
     arpRunning,
     setArpPattern,

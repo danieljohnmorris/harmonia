@@ -251,7 +251,26 @@ export function buildChordVoicing(
   octave: number = 3
 ): ChordVoicing {
   const chordType = getChordType(quality, extension);
-  const chord = Chord.get(`${root} ${chordType}`);
+  let chord = Chord.get(`${root} ${chordType}`);
+
+  // Fallback: tonal doesn't recognize maj11 - build from maj9 + 11th
+  if (chord.notes.length === 0) {
+    const fallbackMap: Record<string, string> = {
+      maj11: "maj9",
+      m7b5: "m7b5",
+    };
+    const fallback = fallbackMap[chordType];
+    if (fallback) {
+      chord = Chord.get(`${root} ${fallback}`);
+      // Add the 11th (perfect 4th) for maj11
+      if (chordType === "maj11" && chord.notes.length > 0) {
+        const eleventh = Note.transpose(root, "4P");
+        if (eleventh) {
+          chord = { ...chord, notes: [...chord.notes, eleventh] };
+        }
+      }
+    }
+  }
 
   const notes = chord.notes.map((n, idx) => {
     const noteOctave = octave + Math.floor(idx / 4);

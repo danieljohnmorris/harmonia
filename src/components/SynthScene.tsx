@@ -611,7 +611,7 @@ function SynthBody(props: Omit<SynthSceneProps, "started" | "onStart"> & { onFir
 
 // ─── Camera animator ───
 const FAR_POS = new THREE.Vector3(1.0, 1.2, 2.2);
-const PLAY_POS = new THREE.Vector3(0, 1.3, 0.55);
+const PLAY_POS = new THREE.Vector3(0, 1.6, 0.7);
 const LOOK_TARGET = new THREE.Vector3(0, 0.05, 0);
 
 function CameraAnimator({
@@ -742,7 +742,7 @@ export function SynthScene(props: SynthSceneProps) {
           <button className="hud__view-btn" onClick={goToPlay}>PLAY</button>
           <button className="hud__view-btn" onClick={goToFar}>FAR</button>
         </div>
-        <div className="hud__hint">spacebar for tap tempo</div>
+        <div className="hud__hint">change view</div>
       </div>
     </div>
   );
