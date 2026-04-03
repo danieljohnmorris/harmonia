@@ -34,16 +34,28 @@ export function useAudioEngine() {
       engine.current.triggerRelease("chord");
       engine.current.triggerRelease("synth");
 
-      // Play chord
+      // Play chord (octave 3)
       engine.current.triggerAttack("chord", chord.notes);
-      engine.current.triggerAttack("synth", chord.notes);
 
-      // Update arp notes
-      arp.current.setNotes(chord.notes);
+      // Synth layer one octave higher
+      const synthNotes = chord.notes.map((n) => {
+        const match = n.match(/^([A-G]#?)(\d+)$/);
+        if (!match) return n;
+        return `${match[1]}${Number(match[2]) + 1}`;
+      });
+      engine.current.triggerAttack("synth", synthNotes);
 
-      // Play bass
+      // Arp notes one octave higher
+      const arpNotes = chord.notes.map((n) => {
+        const match = n.match(/^([A-G]#?)(\d+)$/);
+        if (!match) return n;
+        return `${match[1]}${Number(match[2]) + 1}`;
+      });
+      arp.current.setNotes(arpNotes);
+
+      // Bass in octave 1
       engine.current.triggerRelease("bass");
-      engine.current.triggerAttack("bass", [`${chord.root}2`]);
+      engine.current.triggerAttack("bass", [`${chord.root}1`]);
     },
     [ensureStarted]
   );

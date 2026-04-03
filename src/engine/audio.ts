@@ -66,7 +66,7 @@ class AudioEngine {
     this.layers.set("bass", {
       synth: bassSynth,
       gain: bassGain,
-      muted: false,
+      muted: true,
     });
 
     // Arp layer - bright pluck
@@ -84,7 +84,7 @@ class AudioEngine {
     this.layers.set("arp", {
       synth: arpSynth,
       gain: arpGain,
-      muted: false,
+      muted: true,
     });
 
     // Synth layer - blendable pad

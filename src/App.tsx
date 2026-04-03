@@ -48,6 +48,7 @@ export default function App() {
       onNudge={tempo.nudge}
       started={audio.started}
       onStart={() => audio.ensureStarted()}
+      arpMode={audio.arpMode}
     />
   );
 }

@@ -47,7 +47,16 @@ interface SynthSceneProps {
   onNudge: (delta: number) => void;
   started: boolean;
   onStart: () => void;
+  arpMode: string;
 }
+
+const ARP_MODE_COLORS: Record<string, string> = {
+  off: "#1a2e1e",
+  up: "#40f080",
+  down: "#40a0f0",
+  updown: "#f0d040",
+  random: "#f06040",
+};
 
 // ─── Canvas texture helper ───
 function createTextTexture(
@@ -327,14 +336,19 @@ function LayerBtn({
   isOn,
   labelTexture,
   onToggle,
+  litColor,
 }: {
   position: [number, number, number];
   labelPosition: [number, number, number];
   isOn: boolean;
   labelTexture: THREE.CanvasTexture;
   onToggle: () => void;
+  litColor?: string;
 }) {
   const [pressed, setPressed] = useState(false);
+
+  const onColor = litColor ?? "#40f080";
+  const onColorObj = new THREE.Color(onColor);
 
   return (
     <group>
@@ -350,8 +364,8 @@ function LayerBtn({
       >
         <cylinderGeometry args={[0.02, 0.02, 0.015, 20]} />
         <meshStandardMaterial
-          color={isOn ? "#2a6a3a" : "#1a2e1e"}
-          emissive={isOn ? LED_ON_COLOR : LED_OFF_COLOR}
+          color={isOn ? onColor : "#1a2e1e"}
+          emissive={isOn ? onColorObj : LED_OFF_COLOR}
           emissiveIntensity={isOn ? 1.5 : 0.05}
           roughness={0.4}
         />
@@ -545,6 +559,7 @@ function SynthBody(props: Omit<SynthSceneProps, "started" | "onStart"> & { onFir
             isOn={props.layerStates[layer]}
             labelTexture={layerLabelTextures[i]}
             onToggle={() => props.onToggleLayer(layer)}
+            litColor={layer === "arp" ? ARP_MODE_COLORS[props.arpMode] : undefined}
           />
         ))}
 

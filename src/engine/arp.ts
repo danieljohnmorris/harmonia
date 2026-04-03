@@ -57,7 +57,7 @@ export class ArpEngine {
   }
 
   private step(_time: number): void {
-    if (!this.notes.length) return;
+    if (!this.notes.length || !this.running) return;
 
     const note = this.getNextNote();
     if (!note) return;
